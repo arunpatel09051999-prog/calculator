@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Calculator</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark}
+body{margin:0;background:#10131c;color:#fff;font-family:Arial,sans-serif;overflow:hidden}
+.app{width:100%;max-width:430px;height:100dvh;margin:auto;overflow:hidden;position:relative;background:#10131c}
+.track{display:flex;width:200%;height:100%;transition:transform .28s ease}
+.page{width:50%;height:100%;padding:20px 22px 24px;display:flex;flex-direction:column;min-width:0}
+.track.currency-open{transform:translateX(-50%)}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:42px}
+h2{color:#aab3c5;font-size:18px;font-weight:600;letter-spacing:1px;margin:0}
+.pagehint{font-size:12px;color:#758198}
+.display{height: min(27vh,190px);min-height:130px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;overflow:hidden;padding:12px 5px 20px}
+#expression{color:#8993a8;font-size:21px;min-height:30px;overflow-wrap:anywhere;text-align:right}
+#result{font-size:clamp(38px,12vw,52px);font-weight:600;overflow-wrap:anywhere;text-align:right;max-width:100%}
+.buttons{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:auto}
+button{height:clamp(56px,9vh,72px);border:0;border-radius:20px;background:#222938;color:white;font-size:24px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.96);background:#46516a}
+.operator{background:#303c53;color:#72b8ff}
+.action{background:#493044;color:#ff9bb6}
+.equal{background:#397cf6;color:white;grid-column:span 2}
+.zero{grid-column:span 2}
+.currency-page{gap:18px}
+.currency-title{margin-top:12px}
+.currency-card{background:#1b2230;border:1px solid #2a3447;border-radius:20px;padding:16px}
+.field-label{display:block;color:#9aa6ba;font-size:13px;margin-bottom:9px}
+.amount{width:100%;background:transparent;border:0;color:white;font-size:30px;outline:none}
+select{width:100%;background:#283246;color:white;border:1px solid #3a4860;border-radius:12px;padding:13px;font-size:16px;outline:none}
+.currency-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.result-card{background:#1d3151;border-radius:20px;padding:18px;margin-top:2px}
+.result-label{color:#a9c9ff;font-size:13px}
+.converted{font-size:32px;font-weight:700;margin-top:8px;overflow-wrap:anywhere}
+.rate-note{font-size:12px;color:#aab3c5;line-height:1.5}
+.refresh{height:auto;padding:12px 16px;font-size:14px;background:#303c53;color:#b9d5ff;border-radius:12px}
+.status{font-size:12px;color:#aab3c5;min-height:18px}
+@media(max-height:650px){.display{height:110px;min-height:100px}.buttons{gap:8px}button{height:54px;border-radius:16px}.page{padding-top:12px}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<div class="track" id="track">
+<section class="page" id="calcPage">
+<div class="top"><h2>CALCULATOR</h2><span class="pagehint">Swipe left for currency →</span></div>
+<div class="display"><div id="expression"></div><div id="result">0</div></div>
+<div class="buttons">
+<button class="action" onclick="clearAll()">AC</button><button class="action" onclick="del()">DEL</button><button class="operator" onclick="append('%')">%</button><button class="operator" onclick="append('/')">÷</button>
+<button onclick="append('7')">7</button><button onclick="append('8')">8</button><button onclick="append('9')">9</button><button class="operator" onclick="append('*')">×</button>
+<button onclick="append('4')">4</button><button onclick="append('5')">5</button><button onclick="append('6')">6</button><button class="operator" onclick="append('-')">−</button>
+<button onclick="append('1')">1</button><button onclick="append('2')">2</button><button onclick="append('3')">3</button><button class="operator" onclick="append('+')">+</button>
+<button class="zero" onclick="append('0')">0</button><button onclick="append('.')">.</button><button class="equal" onclick="calculate()">=</button>
+</div>
+</section>
+
+<section class="page currency-page" id="currencyPage">
+<div class="top"><span class="pagehint">← Swipe right for calculator</span><h2>EXCHANGE</h2></div>
+<h2 class="currency-title">Currency converter</h2>
+<div class="currency-card">
+<label class="field-label" for="amount">Amount</label>
+<input class="amount" id="amount" type="number" min="0" step="any" value="1" inputmode="decimal">
+</div>
+<div class="currency-row">
+<div><label class="field-label" for="from">From</label><select id="from"></select></div>
+<div><label class="field-label" for="to">To</label><select id="to"></select></div>
+</div>
+<div class="result-card">
+<div class="result-label">Converted amount</div>
+<div class="converted" id="converted">—</div>
+</div>
+<div class="rate-note" id="rateNote">Exchange rates are loading…</div>
+<div class="status" id="status" aria-live="polite"></div>
+<button class="refresh" id="refresh" onclick="loadRate()">↻ Refresh rate</button>
+</section>
+</div>
+</div>
+<script>
+let expression="";
+const display=document.getElementById("result");
+const expDisplay=document.getElementById("expression");
+function append(value){expression+=value;expDisplay.textContent=expression.replaceAll('*','×').replaceAll('/','÷');display.textContent=expression;}
+function clearAll(){expression="";display.textContent="0";expDisplay.textContent="";}
+function del(){expression=expression.slice(0,-1);display.textContent=expression||"0";expDisplay.textContent=expression.replaceAll('*','×').replaceAll('/','÷');}
+function calculate(){
+ try{
+  if(!expression||!/^[0-9+*/%.() -]+$/.test(expression))throw Error();
+  const answer=Function('"use strict";return ('+expression+')')();
+  if(!Number.isFinite(answer))throw Error();
+  expDisplay.textContent=expression.replaceAll('*','×').replaceAll('/','÷')+' =';
+  display.textContent=String(Number(answer.toPrecision(12)));
+  expression=String(Number(answer.toPrecision(12)));
+ }catch{display.textContent="Error";expression="";}
+}
+
+const currencies=[
+["USD","United States Dollar","🇺🇸"],["INR","Indian Rupee","🇮🇳"],["EUR","Euro","🇪🇺"],["GBP","British Pound","🇬🇧"],["JPY","Japanese Yen","🇯🇵"],["CAD","Canadian Dollar","🇨🇦"],["AUD","Australian Dollar","🇦🇺"],["CHF","Swiss Franc","🇨🇭"],["CNY","Chinese Yuan","🇨🇳"],["HKD","Hong Kong Dollar","🇭🇰"],["SGD","Singapore Dollar","🇸🇬"],["NZD","New Zealand Dollar","🇳🇿"],["AED","UAE Dirham","🇦🇪"],["SAR","Saudi Riyal","🇸🇦"],["QAR","Qatari Riyal","🇶🇦"],["KWD","Kuwaiti Dinar","🇰🇼"],["BHD","Bahraini Dinar","🇧🇭"],["OMR","Omani Rial","🇴🇲"],["THB","Thai Baht","🇹🇭"],["MYR","Malaysian Ringgit","🇲🇾"],["IDR","Indonesian Rupiah","🇮🇩"],["KRW","South Korean Won","🇰🇷"],["PKR","Pakistani Rupee","🇵🇰"],["BDT","Bangladeshi Taka","🇧🇩"],["BRL","Brazilian Real","🇧🇷"],["MXN","Mexican Peso","🇲🇽"],["ZAR","South African Rand","🇿🇦"],["TRY","Turkish Lira","🇹🇷"],["RUB","Russian Ruble","🇷🇺"],["SEK","Swedish Krona","🇸🇪"],["NOK","Norwegian Krone","🇳🇴"],["DKK","Danish Krone","🇩🇰"],["PLN","Polish Zloty","🇵🇱"],["CZK","Czech Koruna","🇨🇿"],["ILS","Israeli New Shekel","🇮🇱"],["EGP","Egyptian Pound","🇪🇬"],["NGN","Nigerian Naira","🇳🇬"],["KES","Kenyan Shilling","🇰🇪"],["ARS","Argentine Peso","🇦🇷"],["CLP","Chilean Peso","🇨🇱"],["PHP","Philippine Peso","🇵🇭"],["VND","Vietnamese Dong","🇻🇳"]
+];
+const fromSelect=document.getElementById("from"),toSelect=document.getElementById("to");
+for(const [code,name,flag] of currencies){
+ const label=flag+" "+code+" - "+name;
+ fromSelect.add(new Option(label,code));
+ toSelect.add(new Option(label,code));
+}
+fromSelect.value="USD";toSelect.value="INR";
+let latestRate=null,latestBase="",latestDate="";
+async function loadRate(){
+ const base=fromSelect.value,target=toSelect.value;
+ const status=document.getElementById("status");
+ status.textContent="Updating exchange rate…";
+ document.getElementById("refresh").disabled=true;
+ try{
+  const response=await fetch("https://open.er-api.com/v6/latest/"+encodeURIComponent(base),{cache:"no-store"});
+  if(!response.ok)throw Error("Network error");
+  const data=await response.json();
+  if(data.result!=="success"||!data.rates||!data.rates[target])throw Error("Rate unavailable");
+  latestRate=data.rates[target];latestBase=base;latestDate=data.time_last_update_utc||"";
+  updateConverted();
+  status.textContent="Rate updated successfully.";
+ }catch(e){
+  status.textContent="Could not update. Check your internet and try again.";
+  document.getElementById("rateNote").textContent="Live rates need an internet connection. Your calculator still works offline.";
+ }finally{document.getElementById("refresh").disabled=false;}
+}
+function updateConverted(){
+ if(latestRate===null||latestBase!==fromSelect.value)return;
+ const amount=Number(document.getElementById("amount").value);
+ const target=toSelect.value;
+ const value=amount*latestRate;
+ document.getElementById("converted").textContent=Number.isFinite(value)?new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(value)+" "+target:"—";
+ document.getElementById("rateNote").textContent="1 "+latestBase+" = "+latestRate.toFixed(6)+" "+target+(latestDate?" • Last updated: "+latestDate:"")+". Rates are provider updates, not tick-by-tick market quotes.";
+}
+document.getElementById("amount").addEventListener("input",updateConverted);
+fromSelect.addEventListener("change",loadRate);
+toSelect.addEventListener("change",loadRate);
+loadRate();
+
+const track=document.getElementById("track"),app=document.getElementById("app");
+let startX=0,startY=0;
+app.addEventListener("touchstart",e=>{startX=e.changedTouches[0].screenX;startY=e.changedTouches[0].screenY;},{passive:true});
+app.addEventListener("touchend",e=>{
+ const dx=e.changedTouches[0].screenX-startX,dy=e.changedTouches[0].screenY-startY;
+ if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.25){
+  if(dx<0)track.classList.add("currency-open");
+  else track.classList.remove("currency-open");
+ }
+},{passive:true});
+</script>
+</body>
+</html>
